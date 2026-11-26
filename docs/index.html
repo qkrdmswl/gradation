@@ -200,7 +200,7 @@ input[type=text]{
 @media (max-width:420px){.who .pts{font-size:32px}.slot{gap:24px}}
 </style>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -658,19 +658,18 @@ function backBar(title, isLocal){
     h("div",{class:"small muted", style:"font-weight:700"}, title));
 }
 
-/* ================= online (peer-to-peer, no server) ================= */
-const PREFIX = "gradation-game-v1-";
-const PEER_OPTS = { debug: 0 };
+/* ================= online (relay over public MQTT brokers, no server of our own) ================= */
+const BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
+const TOPIC = code => "gradation-game/v1/" + code;
 function getUid(){ let u = lsGet("grad.uid"); if (!u){ u = "u" + randHex(8); lsSet("grad.uid", u); } return u; }
-const ON = { uid: getUid(), code:null, role:null, peer:null, conn:null, status:"idle", err:null,
+const ON = { uid: getUid(), code:null, role:null, clients:[], hbT:null, lastHeard:0, status:"idle", err:null,
   room:null, me:null, opp:null, priv:null, privLoaded:true, loaded:true, players:[], effects:{}, verify:{}, retryT:null };
 
 function storeLoad(code){ try { return JSON.parse(lsGet("grad.room." + code) || "null"); } catch { return null; } }
 function storeSave(){ if (ON.code) lsSet("grad.room." + ON.code, JSON.stringify({ role:ON.role, room:ON.room, me:ON.me, opp:ON.opp, priv:ON.priv })); }
-function send(msg){ if (ON.conn && ON.conn.open){ try { ON.conn.send(msg); } catch {} } }
 function syncPlayers(){ ON.players = [ON.me, ON.opp].filter(Boolean); }
 function onWriteErr(){ }
-function saveMe(){ ON.me.seq = (ON.me.seq || 0) + 1; syncPlayers(); storeSave(); send({ t:"doc", doc: clone(ON.me) }); return Promise.resolve(); }
+function saveMe(){ ON.me.seq = (ON.me.seq || 0) + 1; syncPlayers(); storeSave(); beat(); return Promise.resolve(); }
 function savePriv(){ storeSave(); return Promise.resolve(); }
 function myName(){ return (lsGet("grad.name") || "").trim() || "익명"; }
 function newMeDoc(order){ return { uid: ON.uid, name: myName().slice(0,12), joinedAt: order, m:1, commit:null, moves:[], reveals:[], final:null, prev:null, wins:0, losses:0, recordedM:0, seq:0 }; }
@@ -703,63 +702,53 @@ function enterRoom(code){
   syncPlayers();
   try { history.replaceState(null, "", "#r-" + code); } catch {}
   S.screen = "room";
-  if (typeof Peer === "undefined"){ ON.err = "연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."; render(); return; }
-  if (ON.role === "host") startHost(); else startGuest();
+  if (typeof mqtt === "undefined"){ ON.err = "연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."; render(); return; }
+  startNet();
   onlineEffects(); render();
 }
 function leaveRoom(keepScreen){
   clearTimeout(ON.retryT);
-  try { ON.conn && ON.conn.close(); } catch {}
-  try { ON.peer && ON.peer.destroy(); } catch {}
-  ON.peer = null; ON.conn = null; ON.code = null; ON.status = "idle";
+  clearInterval(ON.hbT); ON.hbT = null;
+  ON.clients.forEach(c => { try { c.end(true); } catch {} });
+  ON.clients = []; ON.lastHeard = 0; ON.code = null; ON.status = "idle";
   stopPlacement(); S.P = null;
   if (!keepScreen){ try { if (location.hash) history.replaceState(null, "", location.pathname + location.search); } catch {} }
 }
 function retry(fn, ms){ clearTimeout(ON.retryT); ON.retryT = setTimeout(fn, ms); }
 
-/* host: owns the room id, accepts exactly one opponent */
-function startHost(){
-  const code = ON.code;
-  const peer = new Peer(PREFIX + code, PEER_OPTS);
-  ON.peer = peer;
-  peer.on("open", () => { if (ON.code !== code) return; ON.status = ON.conn ? "connected" : "waiting"; render(); });
-  peer.on("connection", c => {
-    c.on("data", d => onMsg(c, d));
-    c.on("close", () => { if (ON.conn === c){ ON.conn = null; ON.status = "waiting"; render(); } });
+/* both sides join one topic on every broker and publish their whole public doc on change and every 3 s */
+function startNet(){
+  const code = ON.code, topic = TOPIC(code);
+  ON.clients = BROKERS.map(url => {
+    const c = mqtt.connect(url, { clientId: "grd_" + randHex(6), keepalive: 30, reconnectPeriod: 3000, connectTimeout: 10000, clean: true });
+    c.on("connect", () => { c.subscribe(topic, { qos: 0 }, () => beat()); updateStatus(); });
+    c.on("message", (t, payload) => {
+      if (ON.code !== code || t !== topic) return;
+      let m; try { m = JSON.parse(payload.toString()); } catch { return; }
+      onMsg(m);
+    });
+    ["close","offline","reconnect"].forEach(ev => c.on(ev, updateStatus));
+    c.on("error", () => {});
+    return c;
   });
-  peer.on("disconnected", () => { if (ON.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch {} });
-  peer.on("error", e => {
-    if (ON.peer !== peer) return;
-    if (e.type === "unavailable-id"){ ON.status = "reclaim"; render(); try { peer.destroy(); } catch {} retry(() => { if (ON.code === code) startHost(); }, 3000); }
-    else if (["network","server-error","socket-error","socket-closed"].includes(e.type)){ ON.status = "offline"; render(); try { peer.destroy(); } catch {} retry(() => { if (ON.code === code) startHost(); }, 4000); }
-  });
+  ON.hbT = setInterval(() => { beat(); updateStatus(); }, 3000);
 }
-/* guest: random id, dials the host and keeps redialling */
-function startGuest(){
-  const code = ON.code;
-  const peer = new Peer(PEER_OPTS);
-  ON.peer = peer;
-  peer.on("open", () => connectToHost(peer, code));
-  peer.on("disconnected", () => { if (ON.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch {} });
-  peer.on("error", e => {
-    if (ON.peer !== peer) return;
-    if (e.type === "peer-unavailable"){ ON.status = "nohost"; render(); retry(() => { if (ON.code === code && ON.peer === peer) connectToHost(peer, code); }, 3000); }
-    else if (["network","server-error","socket-error","socket-closed"].includes(e.type)){ ON.status = "offline"; render(); try { peer.destroy(); } catch {} retry(() => { if (ON.code === code) startGuest(); }, 4000); }
-  });
+function publish(msg){
+  if (!ON.code) return;
+  const str = JSON.stringify(msg), topic = TOPIC(ON.code);
+  ON.clients.forEach(c => { if (c.connected){ try { c.publish(topic, str, { qos: 0 }); } catch {} } });
 }
-function connectToHost(peer, code){
-  if (ON.peer !== peer || ON.code !== code) return;
-  const c = peer.connect(PREFIX + code, { reliable: true });
-  c.on("open", () => {
-    try { ON.conn && ON.conn !== c && ON.conn.close(); } catch {}
-    ON.conn = c; ON.status = "connected";
-    c.send({ t:"hello", uid: ON.uid, doc: clone(ON.me) });
-    render();
-  });
-  c.on("data", d => onMsg(c, d));
-  c.on("close", () => {
-    if (ON.conn === c){ ON.conn = null; ON.status = "reconnecting"; render(); retry(() => connectToHost(peer, code), 2000); }
-  });
+function beat(){
+  if (!ON.code || !ON.me) return;
+  if (ON.role === "host") publish({ t:"host", from: ON.uid, room: ON.room, opp: ON.opp ? ON.opp.uid : null, doc: ON.me });
+  else publish({ t:"guest", from: ON.uid, doc: ON.me });
+}
+function updateStatus(){
+  const net = ON.clients.some(c => c.connected);
+  const fresh = Date.now() - ON.lastHeard < 10000;
+  const prev = ON.status;
+  ON.status = !net ? (ON.lastHeard ? "offline" : "connecting") : fresh ? "connected" : ON.role === "host" ? "waiting" : (ON.opp ? "reconnecting" : "nohost");
+  if (prev !== ON.status && S.screen === "room") render();
 }
 function okDoc(d){ return d && typeof d === "object" && typeof d.uid === "string" && Array.isArray(d.moves) && Array.isArray(d.reveals) && Number.isInteger(d.m); }
 function takeOpp(doc){
@@ -769,25 +758,27 @@ function takeOpp(doc){
   doc.joinedAt = ON.role === "host" ? 2 : 1;
   ON.opp = doc;
 }
-function onMsg(c, msg){
-  if (!msg || typeof msg !== "object") return;
+function onMsg(m){
+  if (!m || typeof m !== "object" || m.from === ON.uid || !m.doc || m.doc.uid !== m.from) return;
+  const before = JSON.stringify([ON.opp, ON.room]);
   if (ON.role === "host"){
-    if (msg.t === "hello"){
-      if (ON.opp && ON.opp.uid !== msg.uid){ try { c.send({ t:"full" }); setTimeout(() => c.close(), 300); } catch {} return; }
-      try { ON.conn && ON.conn !== c && ON.conn.close(); } catch {}
-      ON.conn = c; ON.status = "connected";
-      takeOpp(msg.doc);
-      c.send({ t:"welcome", room: ON.room, doc: clone(ON.me) });
-    } else if (msg.t === "doc" && c === ON.conn){ takeOpp(msg.doc); }
-    else return;
+    if (m.t !== "guest") return;
+    if (ON.opp && ON.opp.uid !== m.from) return;          // a third person: our heartbeat tells them the room is full
+    takeOpp(m.doc);
   } else {
-    if (msg.t === "full"){ ON.err = "이 방은 이미 두 명이 플레이 중이에요."; leaveRoom(true); render(); return; }
-    if (msg.t === "welcome"){
-      if (msg.room && (msg.room.first === 0 || msg.room.first === 1)) ON.room = { code: ON.code, first: msg.room.first };
-      takeOpp(msg.doc);
-    } else if (msg.t === "doc"){ takeOpp(msg.doc); }
-    else return;
+    if (m.t !== "host") return;
+    if (m.opp && m.opp !== ON.uid){
+      if (!ON.opp || ON.opp.uid !== m.from){ ON.err = "이 방은 이미 두 명이 플레이 중이에요."; leaveRoom(true); render(); }
+      return;
+    }
+    if (m.room && (m.room.first === 0 || m.room.first === 1)) ON.room = { code: ON.code, first: m.room.first };
+    takeOpp(m.doc);
   }
+  const firstContact = !ON.lastHeard || Date.now() - ON.lastHeard > 10000;
+  ON.lastHeard = Date.now();
+  updateStatus();
+  if (firstContact) beat();
+  if (JSON.stringify([ON.opp, ON.room]) === before) return;
   syncPlayers(); storeSave(); onlineEffects(); render();
 }
 
@@ -936,7 +927,7 @@ function lobbyView(){
 
 function statusDot(){
   const map = { connected:["● 연결됨","ok"], waiting:["○ 상대 접속 대기","muted"], connecting:["… 연결 중","muted"],
-    reconnecting:["… 재연결 중","warn"], nohost:["… 방장을 찾는 중","warn"], offline:["… 인터넷 재연결 중","warn"], reclaim:["… 방 다시 여는 중","muted"] };
+    reconnecting:["… 상대 연결 대기","warn"], nohost:["… 방장을 찾는 중","warn"], offline:["… 인터넷 재연결 중","warn"] };
   const [t, cls] = map[ON.status] || ["", "muted"];
   return h("span",{class:"small " + cls}, t);
 }
