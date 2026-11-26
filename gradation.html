@@ -1,0 +1,957 @@
+<title>그라데이션</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: one narrow column "table" under a spotlight; opponent rack on top, table center, my rack at the bottom. */
+:root{
+  color-scheme: dark;
+  --bg:#2a2c30; --bg-hi:#3b3e44; --panel:#1f2124; --panel-2:#26282c;
+  --fg:#ecebe7; --muted:#9a9ca2; --line:rgba(255,255,255,.09);
+  --red:#d2412f; --red-hi:#ec6250; --red-lo:#962617;
+  --win:#7fc79a; --lose:#e27a6c;
+  --f-display:"Black Han Sans","IBM Plex Sans KR",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  background:radial-gradient(120% 70% at 50% -10%, var(--bg-hi), var(--bg) 60%) fixed, var(--bg);
+  color:var(--fg); font-family:var(--f-body); font-size:15px; line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:20px 48px;
+}
+#app{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{margin:0;text-wrap:balance}
+button{font:inherit;color:inherit}
+.btn{
+  appearance:none;border:1px solid var(--line);background:var(--panel-2);border-radius:10px;
+  padding:11px 16px;font-weight:700;cursor:pointer;transition:transform .12s, background .12s;
+}
+.btn:hover{background:#30333a}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--red);border-color:transparent;color:#fff}
+.btn.primary:hover{background:var(--red-hi)}
+.btn.ghost{background:transparent}
+.btn:focus-visible,.tube:focus-visible,.dig:focus-visible,input:focus-visible{outline:2px solid var(--red-hi);outline-offset:3px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.col{display:flex;flex-direction:column;gap:10px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;font-weight:700}
+input[type=text]{
+  font:inherit;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);
+  border-radius:10px;padding:10px 12px;min-width:0;flex:1
+}
+.code-in{font-family:var(--f-mono);letter-spacing:.2em;text-transform:uppercase;max-width:9em}
+
+/* ---------- hero ---------- */
+.hero{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-top:8px}
+.hero h1{font-family:var(--f-display);font-weight:400;font-size:clamp(44px,12vw,76px);letter-spacing:.02em;line-height:1;
+  background:linear-gradient(90deg,#0a0a0b 0%,#55575c 18%,#b5b7bb 34%,#fff 50%,#b5b7bb 66%,#55575c 82%,#0a0a0b 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 rgba(0,0,0,.35));
+}
+.hero p{margin:0;color:var(--muted);max-width:30em}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.mode{text-align:left;display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.mode:hover{background:var(--panel-2)}
+.mode b{font-size:16px}
+.mode span{color:var(--muted);font-size:13px}
+.rules ol{margin:8px 0 0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.rules summary{cursor:pointer;font-weight:700}
+
+/* ---------- tubes ---------- */
+.rack{display:flex;justify-content:center;align-items:flex-end;gap:clamp(4px,1.6vw,12px);padding-top:26px}
+.tube{
+  --w:clamp(34px,10.8vw,56px);
+  position:relative;width:var(--w);height:calc(var(--w)*2.5);flex:none;isolation:isolate;
+  transition:transform .18s ease, opacity .2s, filter .2s;
+}
+.tube.lg{--w:clamp(48px,15vw,72px)}
+.tube.sm{--w:clamp(26px,7.4vw,36px)}
+.tube .body{
+  position:absolute;left:0;right:0;top:calc(var(--w)*.17);bottom:0;
+  border-radius:0 0 50% 50% / 0 0 calc(var(--w)*.2) calc(var(--w)*.2);
+  background:var(--cyl);
+  box-shadow:inset 0 -6px 10px rgba(0,0,0,.25);
+}
+.tube .cap{
+  position:absolute;left:0;right:0;top:0;height:calc(var(--w)*.34);border-radius:50%;
+  background:var(--rim);box-shadow:0 1px 0 rgba(0,0,0,.35);
+}
+.tube .cap::after{content:"";position:absolute;inset:14% 9%;border-radius:50%;background:var(--hole)}
+.tube::after{
+  content:"";position:absolute;z-index:-1;left:-10%;right:-10%;bottom:calc(var(--w)*-.1);height:calc(var(--w)*.3);
+  border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);
+}
+.tube .tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:8px;font-size:11px;color:var(--muted);white-space:nowrap;font-family:var(--f-mono)}
+.c0{--cyl:linear-gradient(90deg,#000 0%,#141416 14%,#2a2a2e 30%,#5a5a60 40%,#232326 54%,#0d0d0e 80%,#000 100%);
+    --rim:linear-gradient(180deg,#4a4a50,#1a1a1c);--hole:radial-gradient(ellipse at 50% 30%,#000 40%,#141416)}
+.c1{--cyl:linear-gradient(90deg,#1f2023 0%,#3b3c40 14%,#56585d 30%,#9a9ca2 40%,#5a5c61 54%,#393a3e 80%,#1c1d1f 100%);
+    --rim:linear-gradient(180deg,#8a8c92,#46474b);--hole:radial-gradient(ellipse at 50% 30%,#121214 30%,#2e2f33)}
+.c2{--cyl:linear-gradient(90deg,#55575b 0%,#86888d 14%,#a9abb0 30%,#e8e9eb 40%,#b0b2b6 54%,#86888c 80%,#525458 100%);
+    --rim:linear-gradient(180deg,#e2e3e6,#8f9195);--hole:radial-gradient(ellipse at 50% 30%,#26272a 30%,#5c5e62)}
+.c3{--cyl:linear-gradient(90deg,#9d9ea1 0%,#d6d7d9 14%,#efefef 30%,#ffffff 40%,#f3f3f3 54%,#cdced0 80%,#97989b 100%);
+    --rim:linear-gradient(180deg,#ffffff,#c4c5c8);--hole:radial-gradient(ellipse at 50% 30%,#3a3b3e 30%,#86888c)}
+.tube.pick{cursor:pointer}
+.tube.pick:hover{transform:translateY(-4px)}
+.tube.sel{transform:translateY(-14px)}
+.tube.sel::before{
+  content:"";position:absolute;z-index:-2;left:-18%;right:-18%;bottom:calc(var(--w)*-.18);height:calc(var(--w)*.45);
+  border-radius:50%;background:radial-gradient(closest-side,rgba(236,98,80,.75),transparent);
+}
+.tube.used{opacity:.28;filter:grayscale(1)}
+.tube.ghost .body,.tube.ghost .cap{opacity:.6}
+.tube.ghost{outline:1.5px dashed rgba(255,255,255,.22);outline-offset:4px;border-radius:12px}
+
+/* numbered cubes: small CSS 3D boxes */
+.cube{
+  --cs:calc(var(--w)*.6);
+  position:absolute;left:50%;top:calc(var(--w)*-.3);width:var(--cs);height:var(--cs);
+  margin-left:calc(var(--cs)/-2);perspective:240px;z-index:2;pointer-events:none;
+}
+.cube .in{width:100%;height:100%;position:relative;transform-style:preserve-3d;transform:rotateX(-22deg) rotateY(-28deg)}
+.cube .f{position:absolute;inset:0;display:grid;place-items:center;backface-visibility:hidden;border-radius:3px}
+.cube .fr{transform:translateZ(calc(var(--cs)/2));background:linear-gradient(160deg,var(--red-hi),var(--red));
+  color:#fff;font-family:var(--f-mono);font-weight:700;font-size:calc(var(--cs)*.64);line-height:1;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.cube .tp{transform:rotateX(90deg) translateZ(calc(var(--cs)/2));background:#f07a6a}
+.cube .rt{transform:rotateY(90deg) translateZ(calc(var(--cs)/2));background:var(--red-lo)}
+.cube.blank .fr{background:linear-gradient(160deg,#5a2620,#3e1813)}
+.cube.blank .tp{background:#6d3028}
+.cube.blank .rt{background:#2b0f0b}
+.cube.drop{animation:drop .28s cubic-bezier(.3,1.4,.6,1)}
+@keyframes drop{from{transform:translateY(-22px);opacity:0}to{transform:none;opacity:1}}
+
+/* tray of digits */
+.tray{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:420px;margin:0 auto;width:100%}
+.dig{
+  --w:44px;position:relative;height:64px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
+  cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6px
+}
+.dig .cube{top:6px}
+.dig .left{font-size:11px;color:var(--muted);font-family:var(--f-mono)}
+.dig:disabled{opacity:.3;cursor:not-allowed}
+.dig:not(:disabled):hover{background:var(--panel-2)}
+
+/* sum meter */
+.meter{height:8px;border-radius:99px;background:var(--panel-2);overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#55575c,#e9e9ea);transition:width .2s}
+.meter.over i{background:var(--lose)}
+.statline{display:flex;justify-content:space-between;gap:12px;font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.statline b{color:var(--fg)}
+.timer{font-family:var(--f-mono);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.timer.low{color:var(--lose)}
+
+/* ---------- game ---------- */
+.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.who.r{align-items:flex-end;text-align:right}
+.who .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.who .pts{font-family:var(--f-display);font-size:40px;line-height:1}
+.mid{text-align:center;font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.mid b{display:block;color:var(--fg);font-size:18px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--red);color:#fff;vertical-align:middle;margin-left:6px}
+.oppgroups{display:flex;justify-content:center;gap:clamp(10px,4vw,26px);padding-top:22px;flex-wrap:wrap}
+.grp{display:flex;flex-direction:column;align-items:center;gap:6px}
+.grp .ts{display:flex;gap:4px;align-items:flex-end}
+.grp .lbl{font-size:11px;color:var(--muted)}
+.table{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:22px 12px 16px;border-radius:18px;
+  background:radial-gradient(80% 90% at 50% 40%, #3a3c42, #232528);border:1px solid var(--line);
+}
+.slot{display:flex;flex-direction:column;align-items:center;gap:30px;min-height:calc(clamp(48px,15vw,72px)*2.5 + 70px);justify-content:flex-end}
+.slot .who-lbl{font-size:12px;color:var(--muted);font-weight:700}
+.slot.win .who-lbl{color:var(--win)}
+.slot .empty{width:clamp(48px,15vw,72px);height:calc(clamp(48px,15vw,72px)*2.5);border:1.5px dashed rgba(255,255,255,.16);border-radius:14px;display:grid;place-items:center;color:var(--muted);font-size:12px;text-align:center;padding:4px}
+.status{text-align:center;font-weight:700;min-height:1.5em}
+.status .sub{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.hist{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.hist th,.hist td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:center}
+.hist th{color:var(--muted);font-weight:500;font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono)}
+.chip i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.25)}
+.chip i.k0{background:#111}.chip i.k1{background:#57595e}.chip i.k2{background:#acaeb2}.chip i.k3{background:#f4f4f4}
+.res-w{color:var(--win);font-weight:700}.res-l{color:var(--lose);font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#111214;border:1px solid var(--line);
+  padding:10px 16px;border-radius:12px;font-weight:700;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.cover{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.cover h2{font-family:var(--f-display);font-weight:400;font-size:34px}
+.bigcode{font-family:var(--f-mono);font-weight:700;font-size:44px;letter-spacing:.25em}
+.list{display:flex;flex-direction:column;gap:6px}
+.li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line)}
+.li .code{font-family:var(--f-mono);font-weight:700;letter-spacing:.15em}
+.warn{color:var(--lose)}
+.ok{color:var(--win)}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.topbar .t{font-family:var(--f-display);font-size:22px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:420px){.who .pts{font-size:32px}.slot{gap:24px}}
+</style>
+
+<div id="app"></div>
+
+<script>
+"use strict";
+/* ================= constants & helpers ================= */
+const COP = [0,1,2,3,2,1,0];                    // colour index of each position
+const CNAME = ["검정","진회색","연회색","하양"];
+const PLACE_MS = 5*60*1000;
+const MAX_SUM = 30;
+
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)){
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const $app = document.getElementById("app");
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k,v) => { try { localStorage.setItem(k,v); } catch {} };
+const clone = o => JSON.parse(JSON.stringify(o));
+const sum = a => a.reduce((x,y)=>x+y,0);
+const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+
+function randomPlacement(){
+  const pool = []; for (let d=0; d<10; d++) pool.push(d,d);
+  for (;;){ const pick = shuffle(pool.slice()).slice(0,7).sort((a,b)=>a-b); if (sum(pick) <= MAX_SUM) return pick; }
+}
+function completePlacement(vals){
+  // keep what the player chose when possible, fill the rest randomly
+  const pool = []; for (let d=0; d<10; d++) pool.push(d,d);
+  for (const v of vals) pool.splice(pool.indexOf(v),1);
+  for (let t=0; t<400; t++){
+    const add = shuffle(pool.slice()).slice(0, 7 - vals.length);
+    const all = vals.concat(add).sort((a,b)=>a-b);
+    if (sum(all) <= MAX_SUM) return all;
+  }
+  return randomPlacement();
+}
+function validPlacement(v){
+  if (!Array.isArray(v) || v.length !== 7) return false;
+  const cnt = {};
+  for (let i=0;i<7;i++){
+    if (!Number.isInteger(v[i]) || v[i]<0 || v[i]>9) return false;
+    if (i && v[i] < v[i-1]) return false;
+    cnt[v[i]] = (cnt[v[i]]||0)+1; if (cnt[v[i]]>2) return false;
+  }
+  return sum(v) <= MAX_SUM;
+}
+function randHex(n){ const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+async function sha(str){
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  } catch {
+    let h1 = 0x811c9dc5; for (const ch of str){ h1 ^= ch.charCodeAt(0); h1 = Math.imul(h1, 16777619) >>> 0; }
+    return "fnv" + h1.toString(16);
+  }
+}
+const commitStr = (vals, salt) => vals.join(",") + "|" + salt;
+
+/* ================= match model (shared by every mode) ================= */
+// G = { names:[a,b], vals:[arr|null, arr|null], used:[[pos],[pos]], firstOfMatch, rounds:[{first,color:[c,c],val:[v,v],winner}], pend:[{color,value}|null, ...] }
+function newG(names, first){ return { names, vals:[null,null], used:[[],[]], firstOfMatch:first, rounds:[], pend:[null,null] }; }
+function gInfo(G){
+  const r = G.rounds.length;
+  let first = G.firstOfMatch;
+  if (r){ const last = G.rounds[r-1]; first = last.winner == null ? last.first : last.winner; }
+  let turn = null;
+  if (r < 7){ if (!G.pend[first]) turn = first; else if (!G.pend[1-first]) turn = 1-first; }
+  const scores = [0,0]; for (const x of G.rounds) if (x.winner != null) scores[x.winner]++;
+  return { r, first, turn, scores, done: r >= 7 };
+}
+function resolveRound(G){
+  const first = gInfo(G).first;
+  const v = [G.pend[0].value, G.pend[1].value];
+  const winner = v[0] > v[1] ? 0 : v[1] > v[0] ? 1 : null;
+  G.rounds.push({ first, color:[G.pend[0].color, G.pend[1].color], val:v, winner });
+  G.pend = [null,null];
+  return G.rounds[G.rounds.length-1];
+}
+
+/* ================= app state ================= */
+const S = { screen:"home", sel:null, toast:null, L:null, P:null };
+let toastTimer = null, aiTimer = null, placeTimer = null;
+function toast(msg){ S.toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ S.toast=null; render(); }, 2200); render(); }
+function go(screen){ S.screen = screen; S.sel = null; render(); }
+
+/* ================= components ================= */
+function cube(txt, extra){ return h("div",{class:"cube"+(txt===""?" blank":"")+(extra?" "+extra:"")}, h("div",{class:"in"}, h("div",{class:"f fr"}, txt), h("div",{class:"f tp"}), h("div",{class:"f rt"}))); }
+function tube(o){
+  const cls = ["tube","c"+o.color, o.size||"", o.cls||""];
+  if (o.onClick) cls.push("pick");
+  return h("div", {
+      class: cls.join(" "), role: o.onClick ? "button" : null, tabindex: o.onClick ? "0" : null,
+      "aria-label": o.aria || (CNAME[o.color] + " 통" + (o.mode==="show" ? " " + o.value : "")),
+      onclick: o.onClick || null,
+      onkeydown: o.onClick ? (e => { if (e.key==="Enter"||e.key===" "){ e.preventDefault(); o.onClick(); } }) : null
+    },
+    h("div",{class:"body"}), h("div",{class:"cap"}),
+    o.mode === "empty" ? null : cube(o.mode === "hidden" ? "" : String(o.value), o.drop ? "drop" : ""),
+    o.tag ? h("div",{class:"tag"}, o.tag) : null
+  );
+}
+function chip(color, value){ return h("span",{class:"chip"}, h("i",{class:"k"+color}), value == null ? CNAME[color] : String(value)); }
+
+function rulesBox(open){
+  return h("details",{class:"panel rules", open: open || null},
+    h("summary",null,"규칙"),
+    h("ol",null,
+      h("li",null,"각자 0~9 숫자 큐브를 2개씩(총 20개) 받고, 그중 7개를 골라 7개의 통에 하나씩 넣어요."),
+      h("li",null,"통 색은 왼쪽부터 검정 · 진회색 · 연회색 · 하양 · 연회색 · 진회색 · 검정이에요."),
+      h("li",null,"숫자는 왼쪽에서 오른쪽으로 오름차순, 7개 합계는 30 이하. 배치 시간은 5분이에요."),
+      h("li",null,"매 라운드 선 플레이어가 통 하나를 내면, 후 플레이어는 그 통의 색만 보고 자기 통을 내요."),
+      h("li",null,"두 통의 숫자를 공개해 큰 쪽이 1점. 이긴 사람이 다음 라운드 선이고, 비기면 선은 그대로예요."),
+      h("li",null,"7라운드가 끝나면 점수가 높은 쪽이 승리. 동점이면 새로 배치해서 재대결해요.")
+    ));
+}
+
+/* ================= home ================= */
+function homeView(){
+  return h("div",{class:"col", style:"gap:22px"},
+    h("div",{class:"hero"},
+      h("h1",null,"그라데이션"),
+      h("p",null,"검정에서 하양으로, 다시 검정으로. 통의 색만 보고 상대의 숫자를 읽어내는 1:1 심리전.")
+    ),
+    h("div",{class:"rack", "aria-hidden":"true"}, COP.map((c,i)=> tube({color:c, mode:"hidden", size:"md"}))),
+    h("div",{class:"modes"},
+      h("button",{class:"mode", onclick:()=>go("lobby")}, h("b",null,"온라인 대전"), h("span",null,"방 코드를 만들어 친구와 각자 기기로 플레이")),
+      h("button",{class:"mode", onclick:()=>startLocal("hot")}, h("b",null,"한 기기에서 둘이"), h("span",null,"기기를 번갈아 넘기며 플레이")),
+      h("button",{class:"mode", onclick:()=>startLocal("ai")}, h("b",null,"컴퓨터와 연습"), h("span",null,"규칙 익히기용 무작위 상대"))
+    ),
+    rulesBox(false)
+  );
+}
+
+/* ================= placement ================= */
+function startPlacement(title, onDone){
+  stopPlacement();
+  S.P = { vals:[], title, deadline: Date.now() + PLACE_MS, onDone, last:null };
+  placeTimer = setInterval(()=>{
+    const el = document.getElementById("ptimer");
+    const left = S.P ? S.P.deadline - Date.now() : 0;
+    if (el){ el.textContent = fmtTime(left); el.classList.toggle("low", left < 30000); }
+    if (S.P && left <= 0){ const vals = completePlacement(S.P.vals); toast("시간 초과! 남은 칸을 자동으로 채웠어요"); finishPlacement(vals); }
+  }, 250);
+}
+function stopPlacement(){ clearInterval(placeTimer); placeTimer = null; }
+function finishPlacement(vals){ const P = S.P; stopPlacement(); S.P = null; P.onDone(vals); }
+function fmtTime(ms){ ms = Math.max(0, ms); const s = Math.ceil(ms/1000); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); }
+
+function placementView(extraTop){
+  const P = S.P, v = P.vals, total = sum(v);
+  const cnt = d => v.filter(x=>x===d).length;
+  const add = d => { if (v.length>=7 || cnt(d)>=2 || total+d>MAX_SUM) return; v.push(d); v.sort((a,b)=>a-b); P.last = d; render(); };
+  const removeAt = i => { v.splice(i,1); P.last = null; render(); };
+  const left = P.deadline - Date.now();
+  const stuck = v.length < 7 && ![0,1,2,3,4,5,6,7,8,9].some(d => cnt(d)<2 && total+d<=MAX_SUM);
+  return h("div",{class:"col", style:"gap:18px"},
+    extraTop || null,
+    h("div",{class:"topbar"}, h("div",null, h("div",{class:"eyebrow"},"배치"), h("div",{class:"t"}, P.title)),
+      h("div",{id:"ptimer", class:"timer"+(left<30000?" low":"")}, fmtTime(left))),
+    h("div",{class:"rack"},
+      COP.map((c,i)=>{
+        const has = i < v.length;
+        return tube({ color:c, size:"md", mode: has ? "show" : "empty", value: v[i], cls: has ? "" : "ghost",
+          drop: has && v[i] === P.last && v.indexOf(P.last) === i,
+          onClick: has ? (()=>removeAt(i)) : null, aria: has ? CNAME[c]+" 통 "+v[i]+", 눌러서 빼기" : CNAME[c]+" 빈 통" });
+      })),
+    h("div",{class:"col", style:"gap:6px;margin-top:16px"},
+      h("div",{class:"statline"}, h("span",null,"큐브 ", h("b",null, v.length), " / 7"), h("span",null,"합계 ", h("b",null,total), " / 30")),
+      h("div",{class:"meter"}, h("i",{style:`width:${Math.min(100,total/MAX_SUM*100)}%`}))),
+    h("p",{class:"small muted", style:"margin:0;text-align:center"}, "숫자를 누르면 자동으로 오름차순 자리에 들어가요. 통을 누르면 큐브를 빼요."),
+    h("div",{class:"tray"},
+      [0,1,2,3,4,5,6,7,8,9].map(d=>{
+        const rem = 2 - cnt(d);
+        return h("button",{class:"dig", disabled: (rem<=0 || v.length>=7 || total+d>MAX_SUM) || null, onclick:()=>add(d), "aria-label": d+" 큐브, 남은 개수 "+rem},
+          cube(String(d)), h("span",{class:"left"}, "×"+rem));
+      })),
+    stuck ? h("p",{class:"warn small", style:"margin:0;text-align:center"},"합계 30 안에서 더 넣을 수 있는 숫자가 없어요. 큐브를 하나 빼 주세요.") : null,
+    h("div",{class:"row", style:"justify-content:center"},
+      h("button",{class:"btn ghost", onclick:()=>{ P.vals = []; render(); }}, "비우기"),
+      h("button",{class:"btn", onclick:()=>{ P.vals = randomPlacement(); P.last=null; render(); }}, "무작위"),
+      h("button",{class:"btn primary", disabled: v.length!==7 || null, onclick:()=>finishPlacement(v.slice())}, "배치 완료"))
+  );
+}
+
+/* ================= game board (any mode, from one side's view) ================= */
+function gameView(G, me, ctx){
+  const I = gInfo(G), opp = 1-me;
+  const myVals = G.vals[me];
+  const myUsed = new Set(G.used[me]);
+  const canPick = ctx.canPick && I.turn === me && !G.pend[me];
+  const roundNo = Math.min(7, I.r + 1);
+
+  // opponent rack grouped by colour (positions stay secret)
+  const oppUsedByColor = {0:[],1:[],2:[],3:[]};
+  G.rounds.forEach((x,i)=> oppUsedByColor[x.color[opp]].push({val:x.val[opp], r:i+1}));
+  if (G.pend[opp]) oppUsedByColor[G.pend[opp].color].push({val:null, r:I.r+1});
+  const groups = [0,1,2,3].map(c=>{
+    const n = c===3 ? 1 : 2, used = oppUsedByColor[c];
+    const ts = [];
+    for (let k=0;k<n;k++){
+      const u = used[k];
+      ts.push(tube({color:c, size:"sm", mode: u && u.val != null ? "show" : "hidden", value: u ? u.val : null, cls: u ? "used" : ""}));
+    }
+    return h("div",{class:"grp"}, h("div",{class:"ts"}, ts), h("div",{class:"lbl"}, CNAME[c]+" "+(n-used.length)+"/"+n));
+  });
+
+  // the table: current pending tubes, or the last finished round
+  let tblMine = null, tblOpp = null, label = "R"+roundNo, winSide = null;
+  if (G.pend[0] || G.pend[1] || !G.rounds.length){
+    if (G.pend[me]) tblMine = {color:G.pend[me].color, value:G.pend[me].value, mode:"show"};
+    if (G.pend[opp]) tblOpp = {color:G.pend[opp].color, mode:"hidden"};
+  } else {
+    const last = G.rounds[G.rounds.length-1];
+    label = "R"+G.rounds.length+" 결과";
+    tblMine = {color:last.color[me], value:last.val[me], mode:"show"};
+    tblOpp = {color:last.color[opp], value:last.val[opp], mode:"show"};
+    winSide = last.winner;
+  }
+  const slot = (who, data, side, isFirst) => h("div",{class:"slot"+(winSide===side?" win":"")},
+    data ? tube({color:data.color, size:"lg", mode:data.mode, value:data.value, drop:true})
+         : h("div",{class:"empty"}, side===I.turn && I.turn!=null ? (side===me?"내 차례":"고르는 중…") : "대기"),
+    h("div",{class:"who-lbl"}, who, isFirst ? h("span",{class:"badge"},"선") : null, winSide===side ? " · 승" : (winSide===null && label.includes("결과") ? " · 무" : "")));
+
+  const sel = S.sel;
+  let status, sub = null;
+  if (I.done) status = "경기 종료";
+  else if (ctx.statusOverride) { status = ctx.statusOverride; }
+  else if (I.turn === me){
+    if (G.pend[me]) status = "제출 완료";
+    else if (G.pend[opp]) { status = "상대가 " + CNAME[G.pend[opp].color] + " 통을 냈어요"; sub = "색만 보고 대응할 통을 고르세요."; }
+    else { status = "내가 선이에요. 낼 통을 고르세요"; sub = "상대는 이 통의 색만 보게 돼요."; }
+  } else if (I.turn === opp) { status = G.names[opp] + " 님이 고르는 중…"; }
+  else status = "공개 중…";
+
+  return h("div",{class:"col", style:"gap:18px"},
+    ctx.top || null,
+    h("div",{class:"score"},
+      h("div",{class:"who"}, h("span",{class:"nm"}, G.names[me], I.first===me && !I.done ? h("span",{class:"badge"},"선") : null), h("span",{class:"pts"}, I.scores[me])),
+      h("div",{class:"mid"}, "ROUND", h("b",null, roundNo + " / 7")),
+      h("div",{class:"who r"}, h("span",{class:"nm"}, I.first===opp && !I.done ? h("span",{class:"badge", style:"margin:0 6px 0 0"},"선") : null, G.names[opp]), h("span",{class:"pts"}, I.scores[opp]))),
+    h("div",{class:"oppgroups", "aria-label":"상대의 통"}, groups),
+    h("div",{class:"table"},
+      h("div",{style:"grid-column:1/-1;text-align:center", class:"eyebrow"}, label),
+      slot(G.names[opp], tblOpp, opp, I.first===opp && !label.includes("결과")),
+      slot("나", tblMine, me, I.first===me && !label.includes("결과"))),
+    h("div",{class:"status"}, status, sub ? h("span",{class:"sub"}, sub) : null),
+    myVals ? h("div",{class:"rack"},
+      COP.map((c,i)=>{
+        const used = myUsed.has(i);
+        const r = G.used[me].indexOf(i);
+        return tube({ color:c, size:"md", mode:"show", value:myVals[i],
+          cls: (used ? "used" : "") + (sel===i && !used ? " sel" : ""),
+          tag: used ? "R"+(r+1) : null,
+          onClick: canPick && !used ? (()=>{ S.sel = (S.sel===i ? null : i); render(); }) : null });
+      })) : null,
+    canPick ? h("div",{class:"row", style:"justify-content:center;margin-top:14px"},
+      h("button",{class:"btn primary", disabled: sel==null || myUsed.has(sel) || null, onclick:()=>{ const p=S.sel; S.sel=null; ctx.onPick(p); }},
+        sel==null ? "통을 선택하세요" : CNAME[COP[sel]]+" 통("+myVals[sel]+") 제출")) : null,
+    historyBox(G, me),
+    ctx.bottom || null
+  );
+}
+function historyBox(G, me){
+  if (!G.rounds.length) return null;
+  const opp = 1-me;
+  return h("details",{class:"panel", open: true},
+    h("summary",{style:"cursor:pointer;font-weight:700"},"라운드 기록"),
+    h("div",{style:"overflow-x:auto;margin-top:8px"},
+      h("table",{class:"hist"},
+        h("thead",null,h("tr",null, h("th",null,"R"), h("th",null,"선"), h("th",null,"나"), h("th",null,G.names[opp]), h("th",null,"결과"))),
+        h("tbody",null, G.rounds.map((x,i)=> h("tr",null,
+          h("td",null, i+1),
+          h("td",null, x.first===me ? "나" : G.names[opp]),
+          h("td",null, chip(x.color[me], x.val[me])),
+          h("td",null, chip(x.color[opp], x.val[opp])),
+          h("td",{class: x.winner===me ? "res-w" : x.winner===opp ? "res-l" : "muted"}, x.winner===me ? "승" : x.winner===opp ? "패" : "무")
+        ))))));
+}
+function placementsBox(G, me, verifyNote){
+  const row = (side, label) => h("div",{class:"col", style:"gap:4px"},
+    h("div",{class:"small muted"}, label),
+    G.vals[side] ? h("div",{class:"rack", style:"padding-top:22px"},
+      COP.map((c,i)=> tube({color:c, size:"sm", mode:"show", value:G.vals[side][i]}))) : h("div",{class:"small muted"},"아직 공개되지 않았어요"));
+  return h("div",{class:"panel col"},
+    h("div",{style:"font-weight:700"},"배치 공개"),
+    row(1-me, G.names[1-me]), row(me, "나 (" + G.names[me] + ")"),
+    verifyNote || null);
+}
+function endView(G, me, ctx){
+  const I = gInfo(G), opp = 1-me;
+  const tie = I.scores[0] === I.scores[1];
+  const iWon = I.scores[me] > I.scores[opp];
+  return h("div",{class:"col", style:"gap:18px"},
+    ctx.top || null,
+    h("div",{class:"cover", style:"min-height:auto;padding:18px 0 4px"},
+      h("div",{class:"eyebrow"},"7라운드 종료"),
+      h("h2",null, tie ? "동점! 재대결" : ctx.perspective === "neutral" ? (G.names[I.scores[0]>I.scores[1]?0:1] + " 승리") : (iWon ? "승리" : "패배")),
+      h("div",{class:"bigcode", style:"letter-spacing:.1em"}, I.scores[me] + " : " + I.scores[opp]),
+      h("div",{class:"small muted"}, G.names[me] + " vs " + G.names[opp] + (ctx.record ? " · 전적 " + ctx.record : ""))),
+    h("div",{class:"row", style:"justify-content:center"}, ctx.actions),
+    ctx.note || null,
+    placementsBox(G, me, ctx.verify),
+    historyBox(G, me)
+  );
+}
+
+/* ================= local modes ================= */
+function startLocal(kind){
+  const nA = lsGet("grad.name") || "플레이어 1";
+  S.L = { kind, names: kind==="ai" ? [nA, "컴퓨터"] : ["플레이어 1","플레이어 2"], record:[0,0], matchNo:1, phase:"names" };
+  if (kind === "ai") { newLocalMatch(); return; }
+  go("local");
+}
+function newLocalMatch(){
+  const L = S.L;
+  const first = L.matchNo === 1 ? (Math.random()<.5?0:1) : 1 - L.G.firstOfMatch;
+  L.G = newG(L.names.slice(), first);
+  L.recorded = false; L.justResolved = false;
+  S.screen = "local";
+  localNext();
+}
+function setL(phase, side, after){
+  const L = S.L; L.phase = phase; L.side = side; L.after = after || null;
+  if (phase === "place") beginLocalPlacement(side);
+  render();
+}
+function beginLocalPlacement(side){
+  const L = S.L;
+  startPlacement(L.G.names[side], vals => { L.G.vals[side] = vals; localNext(); });
+}
+function localNext(){
+  const L = S.L, G = L.G;
+  clearTimeout(aiTimer);
+  if (!G.vals[0]) return setL(L.kind==="hot" ? "cover" : "place", 0, "place");
+  if (!G.vals[1]){
+    if (L.kind === "ai"){ G.vals[1] = randomPlacement(); return localNext(); }
+    return setL("cover", 1, "place");
+  }
+  const I = gInfo(G);
+  if (I.done){
+    if (!L.recorded){ L.recorded = true; if (I.scores[0]!==I.scores[1]) L.record[I.scores[0]>I.scores[1]?0:1]++; }
+    return setL("end", 0);
+  }
+  if (L.kind === "ai"){
+    setL("play", 0);
+    if (I.turn === 1) aiTimer = setTimeout(aiMove, 1100);
+    return;
+  }
+  if (L.justResolved){ L.justResolved = false; return setL("reveal", 0); }
+  return setL("cover", I.turn, "play");
+}
+function localPick(side, pos){
+  const L = S.L, G = L.G;
+  if (G.used[side].includes(pos) || G.pend[side]) return;
+  G.used[side].push(pos);
+  G.pend[side] = { color: COP[pos], value: G.vals[side][pos] };
+  if (G.pend[0] && G.pend[1]){
+    const x = resolveRound(G);
+    L.justResolved = true;
+    if (L.kind === "ai"){
+      const me = 0;
+      toast("R"+G.rounds.length+" · "+x.val[me]+" vs "+x.val[1]+" → "+(x.winner===me?"승리!":x.winner==null?"무승부":"패배"));
+    }
+  }
+  localNext();
+}
+function aiMove(){
+  const G = S.L.G, I = gInfo(G);
+  if (I.turn !== 1) return;
+  const free = [0,1,2,3,4,5,6].filter(p=>!G.used[1].includes(p));
+  let pos = free[Math.floor(Math.random()*free.length)];
+  if (G.pend[0]){ // responding: lightly prefer a tube that likely beats the shown colour
+    const c = G.pend[0].color;
+    const guess = c===3 ? 3 : c===2 ? 3 : c===1 ? 4 : 5;
+    const better = free.filter(p => G.vals[1][p] > guess);
+    if (better.length && Math.random() < .6) pos = better.reduce((a,b)=> G.vals[1][a] <= G.vals[1][b] ? a : b);
+  }
+  localPick(1, pos);
+}
+function localView(){
+  const L = S.L;
+  if (L.phase === "names"){
+    const ins = [0,1].map(i => h("input",{type:"text", id:"lname"+i, value:L.names[i], maxlength:"12", "aria-label":"플레이어 "+(i+1)+" 이름"}));
+    return h("div",{class:"col", style:"gap:18px"},
+      backBar("한 기기에서 둘이"),
+      h("div",{class:"panel col"},
+        h("div",{style:"font-weight:700"},"이름"),
+        h("div",{class:"row"}, ins[0]), h("div",{class:"row"}, ins[1]),
+        h("p",{class:"small muted", style:"margin:0"},"배치와 통 고르기는 혼자 보는 화면에서 해요. 차례가 바뀔 때마다 기기를 넘겨 주세요."),
+        h("button",{class:"btn primary", onclick:()=>{ L.names = ins.map((el,i)=> el.value.trim() || "플레이어 "+(i+1)); newLocalMatch(); }}, "시작")),
+      rulesBox(true));
+  }
+  const G = L.G;
+  if (L.phase === "cover"){
+    const what = L.after === "place" ? "숫자 큐브를 배치할 차례예요" : (G.pend[1-L.side] ? "상대 통에 대응할 차례예요" : "먼저 통을 낼 차례예요");
+    return h("div",{class:"cover"},
+      h("div",{class:"eyebrow"}, L.after === "place" ? "배치" : "ROUND " + (G.rounds.length+1) + " / 7"),
+      h("h2",null, G.names[L.side] + " 님"),
+      h("p",{class:"muted", style:"margin:0"}, what + ". 상대는 화면을 보지 마세요."),
+      h("button",{class:"btn primary", onclick:()=>{ setL(L.after, L.side); }}, "준비됐어요"),
+      h("button",{class:"btn ghost small", onclick:()=>quitLocal()}, "그만하기"));
+  }
+  if (L.phase === "place") return placementView(backBar("배치 · " + G.names[L.side], true));
+  if (L.phase === "play"){
+    const me = L.kind === "ai" ? 0 : L.side;
+    return gameView(G, me, { canPick:true, onPick: pos => localPick(me, pos), top: backBar(L.kind==="ai" ? "컴퓨터와 연습" : "한 기기에서 둘이", true) });
+  }
+  if (L.phase === "reveal"){
+    const x = G.rounds[G.rounds.length-1], I = gInfo(G);
+    return h("div",{class:"col", style:"gap:18px"},
+      backBar("라운드 결과", true),
+      h("div",{class:"score"},
+        h("div",{class:"who"}, h("span",{class:"nm"}, G.names[0]), h("span",{class:"pts"}, I.scores[0])),
+        h("div",{class:"mid"}, "ROUND", h("b",null, G.rounds.length + " / 7")),
+        h("div",{class:"who r"}, h("span",{class:"nm"}, G.names[1]), h("span",{class:"pts"}, I.scores[1]))),
+      h("div",{class:"table"},
+        [0,1].map(s => h("div",{class:"slot"+(x.winner===s?" win":"")},
+          tube({color:x.color[s], size:"lg", mode:"show", value:x.val[s], drop:true}),
+          h("div",{class:"who-lbl"}, G.names[s], x.first===s ? h("span",{class:"badge"},"선") : null, x.winner===s ? " · 승" : x.winner==null ? " · 무" : "")))),
+      h("div",{class:"status"}, x.winner==null ? "무승부 · 선은 그대로" : G.names[x.winner] + " 님 승리 · 다음 라운드 선"),
+      h("div",{class:"row", style:"justify-content:center"}, h("button",{class:"btn primary", onclick:()=>localNext()}, "다음 라운드")),
+      historyBox(G, 0));
+  }
+  if (L.phase === "end"){
+    const I = gInfo(G), tie = I.scores[0]===I.scores[1];
+    return endView(G, 0, {
+      perspective: L.kind==="hot" ? "neutral" : "me",
+      top: backBar("결과", true),
+      record: L.record[0] + "승 " + L.record[1] + "패",
+      actions: [
+        h("button",{class:"btn primary", onclick:()=>{ L.matchNo++; newLocalMatch(); }}, tie ? "재대결 배치하기" : "한 판 더"),
+        h("button",{class:"btn", onclick:()=>quitLocal()}, "처음으로")]
+    });
+  }
+  return h("div");
+}
+function quitLocal(){ clearTimeout(aiTimer); stopPlacement(); S.P = null; S.L = null; go("home"); }
+function backBar(title, isLocal){
+  return h("div",{class:"topbar"},
+    h("button",{class:"btn ghost small", onclick:()=> isLocal ? quitLocal() : (leaveRoom(), go("home"))}, "← 나가기"),
+    h("div",{class:"small muted", style:"font-weight:700"}, title));
+}
+
+/* ================= online (shared db) ================= */
+const ON = { ready:false, db:null, user:null, uid:null, err:null,
+  code:null, room:null, players:[], me:null, priv:null, privLoaded:false, loaded:false, slow:false,
+  unsubs:[], q:{}, lobbyRooms:[], lobbyUnsub:null, lobbyLoaded:false, effects:{}, verify:{} };
+
+async function initCaps(){
+  try {
+    if (window.claude && typeof window.claude.use === "function"){
+      const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+      ON.db = db; ON.user = user;
+      ON.uid = user ? await user.id() : null;
+    }
+  } catch { ON.db = null; }
+  ON.ready = true;
+  const m = /^#r-([A-Z0-9]{4})$/.exec(location.hash);
+  if (m && ON.db && ON.uid) { S.screen = "lobby"; enterRoom(m[1]); return; }
+  if (S.screen === "lobby") { startLobby(); render(); }
+}
+function queued(key, fn){
+  const p = (ON.q[key] || Promise.resolve()).then(fn);
+  ON.q[key] = p.catch(()=>{});
+  return p;
+}
+function onWriteErr(e){
+  ON.err = e && e.code === "invalid_argument"
+    ? "저장할 권한이 없어요. 이 페이지 주인에게 편집자(Editor) 권한으로 초대해 달라고 하세요."
+    : e && e.code === "quota_exceeded" ? "저장 공간이 가득 찼어요." : "저장에 실패했어요. 잠시 후 다시 시도해 주세요.";
+  render();
+}
+const roomRef = code => ON.db.doc("rooms/" + code);
+const meRef = () => ON.db.doc("rooms/" + ON.code + "/players/" + ON.uid);
+const privRef = () => ON.db.collection("data/users/" + ON.uid).doc("g-" + ON.code);
+function saveMe(){ const data = clone(ON.me); return queued("me", () => meRef().set(data)).catch(onWriteErr); }
+function savePriv(){ const data = clone(ON.priv); return queued("priv", () => privRef().set(data)); }
+
+function startLobby(){
+  if (!ON.db || ON.lobbyUnsub) return;
+  ON.lobbyUnsub = ON.db.collection("rooms").orderBy("createdAt","desc").limit(8).onSnapshot(
+    snap => { ON.lobbyRooms = snap.docs.map(d => d.data()); ON.lobbyLoaded = true; if (S.screen==="lobby" && !ON.code) render(); },
+    () => { ON.lobbyLoaded = true; ON.lobbyUnsub = null; });
+}
+function myName(){ return (lsGet("grad.name") || "").trim() || "익명"; }
+
+async function createRoom(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = ""; for (let i=0;i<4;i++) code += chars[Math.floor(Math.random()*chars.length)];
+  try {
+    await roomRef(code).set({ code, createdAt: Date.now(), first: Math.random()<.5?0:1, hostName: myName().slice(0,12) });
+  } catch (e) { onWriteErr(e); return; }
+  enterRoom(code);
+}
+function enterRoom(code){
+  leaveRoom();
+  Object.assign(ON, { code, room:null, players:[], me:null, priv:null, privLoaded:false, loaded:false, slow:false, err:null, effects:{}, verify:{} });
+  try { history.replaceState(null, "", "#r-" + code); } catch {}
+  S.screen = "room"; render();
+  const slowT = setTimeout(()=>{ if (!ON.loaded){ ON.slow = true; render(); } }, 10000);
+  ON.unsubs.push(roomRef(code).onSnapshot(s => { ON.room = s.exists ? s.data() : null; ON.roomChecked = !s.metadata.fromCache || !!ON.room; render(); }, () => {}));
+  ON.unsubs.push(ON.db.collection("rooms/" + code + "/players").orderBy("joinedAt").onSnapshot(snap => {
+    ON.players = snap.docs.map(d => d.data());
+    if (!snap.metadata.fromCache){
+      clearTimeout(slowT); ON.loaded = true; ON.slow = false;
+      if (!ON.me){
+        const mine = ON.players.find(p => p.uid === ON.uid);
+        if (mine) ON.me = clone(mine);
+      }
+      maybeJoin();
+    }
+    onlineEffects(); render();
+  }, () => { ON.err = "방 정보를 불러오지 못했어요."; render(); }));
+  privRef().get().then(s => { ON.priv = s.exists ? clone(s.data()) : null; ON.privLoaded = true; onlineEffects(); render(); })
+    .catch(() => { ON.privLoaded = true; render(); });
+}
+function maybeJoin(){
+  if (ON.me || ON.joining) return;
+  if (ON.players.length >= 2) return;
+  ON.joining = true;
+  ON.me = { uid: ON.uid, name: myName().slice(0,12), joinedAt: Date.now(), m:1, commit:null, moves:[], reveals:[], final:null, prev:null, wins:0, losses:0, recordedM:0 };
+  saveMe().finally(()=>{ ON.joining = false; });
+}
+function leaveRoom(){
+  ON.unsubs.forEach(u => { try { u(); } catch {} }); ON.unsubs = [];
+  stopPlacement(); S.P = null;
+  ON.code = null;
+  try { if (location.hash) history.replaceState(null, "", location.pathname + location.search); } catch {}
+}
+
+/* derive the shared match from both players' documents */
+function deriveOnline(){
+  const P = ON.players.map(p => (p.uid === ON.uid && ON.me) ? ON.me : p);
+  if (ON.me && !P.some(p => p.uid === ON.uid)) P.push(ON.me);
+  P.sort((a,b)=> a.joinedAt - b.joinedAt);
+  const idx = P.findIndex(p => p.uid === ON.uid);
+  if (idx < 0 || idx > 1) return { phase: P.length >= 2 ? "spectate" : "joining", P };
+  const me = ON.me, opp = P[1-idx], mySide = idx;
+  if (!opp) return { phase:"waitOpp", P };
+  if (!ON.room) return { phase:"joining", P };
+  const m = me.m;
+  if (!me.commit) return { phase: (ON.privLoaded && ON.placingM !== m) ? "place" : "joining", P, opp, m };
+  if (!ON.priv || ON.priv.m !== m || !ON.priv.values) return { phase:"lost", P, opp, m };
+  const oppCur = opp.m === m ? opp : (opp.prev && opp.prev.m === m ? opp.prev : null);
+  if (!oppCur || !oppCur.commit) return { phase: opp.m < m ? "waitRematch" : "waitPlace", P, opp, m };
+  const docs = mySide === 0 ? [me, oppCur] : [oppCur, me];
+  const names = mySide === 0 ? [me.name, opp.name] : [opp.name, me.name];
+  const G = newG(names, (ON.room.first + m - 1) % 2);
+  G.vals[mySide] = ON.priv.values;
+  G.used[mySide] = ON.priv.used.slice(0, me.moves.length);
+  for (let r=0; r<7; r++){
+    const mv = [docs[0].moves[r], docs[1].moves[r]];
+    const rv = [docs[0].reveals[r], docs[1].reveals[r]];
+    if (mv[0] != null && mv[1] != null && rv[0] != null && rv[1] != null){
+      G.pend = [{color:mv[0], value:rv[0]}, {color:mv[1], value:rv[1]}];
+      resolveRound(G);
+    } else {
+      G.pend = [0,1].map(s => mv[s] == null ? null : { color: mv[s], value: s === mySide ? ON.priv.values[ON.priv.used[r]] : null });
+      break;
+    }
+  }
+  const I = gInfo(G);
+  if (oppCur.final && validPlacement(oppCur.final.values)) G.vals[1-mySide] = oppCur.final.values;
+  return { phase: I.done ? "end" : "play", P, opp, oppCur, m, G, mySide, I, docs };
+}
+function onlineEffects(){
+  if (!ON.me || !ON.privLoaded) return;
+  const D = deriveOnline();
+  if (D.phase !== "play" && D.phase !== "end") return;
+  const { G, I, docs, mySide, m } = D, me = ON.me;
+  // auto-reveal my number once both tubes of a round are down
+  const r = I.r;
+  if (!I.done && docs[0].moves[r] != null && docs[1].moves[r] != null && me.reveals[r] == null){
+    const key = m + ":" + r;
+    if (!ON.effects[key]){ ON.effects[key] = true;
+      me.reveals[r] = ON.priv.values[ON.priv.used[r]];
+      setTimeout(saveMe, 0);
+    }
+  }
+  if (I.done){
+    if (!me.final){
+      me.final = { values: ON.priv.values, used: ON.priv.used.slice(0,7), salt: ON.priv.salt };
+      if (me.recordedM !== m){
+        me.recordedM = m;
+        if (I.scores[mySide] > I.scores[1-mySide]) me.wins = (me.wins||0) + 1;
+        else if (I.scores[mySide] < I.scores[1-mySide]) me.losses = (me.losses||0) + 1;
+      }
+      setTimeout(saveMe, 0);
+    }
+    const of = D.oppCur.final;
+    if (of && !ON.verify[m]){
+      ON.verify[m] = "checking";
+      verifyOpp(D.oppCur).then(ok => { ON.verify[m] = ok ? "ok" : "bad"; render(); });
+    }
+  }
+}
+async function verifyOpp(doc){
+  const f = doc.final;
+  if (!f || !validPlacement(f.values) || !Array.isArray(f.used) || f.used.length !== 7) return false;
+  if (await sha(commitStr(f.values, f.salt)) !== doc.commit) return false;
+  if (new Set(f.used).size !== 7) return false;
+  for (let r=0; r<7; r++){
+    const p = f.used[r];
+    if (COP[p] !== doc.moves[r] || f.values[p] !== doc.reveals[r]) return false;
+  }
+  return true;
+}
+async function onlinePlaced(vals){
+  const m = ON.me.m;
+  ON.placingM = m;
+  ON.priv = { m, values: vals, salt: randHex(16), used: [] };
+  try { await savePriv(); } catch (e) { onWriteErr(e); return; }
+  ON.me.commit = await sha(commitStr(vals, ON.priv.salt));
+  ON.me.moves = []; ON.me.reveals = []; ON.me.final = null;
+  ON.placingM = null;
+  render(); saveMe(); onlineEffects();
+}
+async function onlinePick(pos){
+  const D = deriveOnline();
+  if (D.phase !== "play" || D.I.turn !== D.mySide || D.G.pend[D.mySide]) return;
+  const r = D.I.r;
+  if (ON.priv.used.includes(pos)) return;
+  ON.priv.used[r] = pos;
+  try { await savePriv(); } catch (e) { onWriteErr(e); return; }
+  ON.me.moves[r] = COP[pos];
+  saveMe(); onlineEffects(); render();
+}
+function onlineRematch(){
+  const me = ON.me;
+  me.prev = { m: me.m, moves: me.moves, reveals: me.reveals, final: me.final, commit: me.commit };
+  me.m += 1; me.commit = null; me.moves = []; me.reveals = []; me.final = null;
+  ON.priv = { m: me.m, values: null, salt: null, used: [] };
+  savePriv().catch(onWriteErr);
+  saveMe(); render();
+}
+
+function lobbyView(){
+  startLobby();
+  const top = h("div",{class:"topbar"}, h("button",{class:"btn ghost small", onclick:()=>go("home")}, "← 처음으로"), h("div",{class:"small muted", style:"font-weight:700"},"온라인 대전"));
+  if (!ON.ready) return h("div",{class:"col"}, top, h("div",{class:"panel muted"},"연결하는 중…"));
+  if (!ON.db || !ON.uid) return h("div",{class:"col", style:"gap:16px"}, top,
+    h("div",{class:"panel col"},
+      h("b",null,"이 화면에서는 온라인 대전을 쓸 수 없어요"),
+      h("p",{class:"muted", style:"margin:0"},"claude.ai에 로그인한 상태로 이 페이지를 열어야 하고, 페이지 주인이 편집자(Editor) 권한으로 초대해야 방을 만들고 참가할 수 있어요."),
+      h("div",{class:"row"}, h("button",{class:"btn", onclick:()=>startLocal("hot")},"한 기기에서 둘이 하기"))));
+  const nameIn = h("input",{type:"text", id:"oname", value: lsGet("grad.name") || "", placeholder:"내 이름", maxlength:"12", "aria-label":"내 이름",
+    oninput: e => lsSet("grad.name", e.target.value)});
+  const codeIn = h("input",{type:"text", id:"ocode", class:"code-in", placeholder:"코드", maxlength:"4", "aria-label":"방 코드"});
+  const needName = () => { if (!nameIn.value.trim()){ nameIn.focus(); toast("이름을 먼저 적어 주세요"); return true; } lsSet("grad.name", nameIn.value.trim()); return false; };
+  const fresh = ON.lobbyRooms.filter(r => Date.now() - r.createdAt < 6*3600*1000);
+  return h("div",{class:"col", style:"gap:16px"}, top,
+    ON.err ? h("div",{class:"panel warn"}, ON.err) : null,
+    h("div",{class:"panel col"},
+      h("label",{for:"oname", style:"font-weight:700"},"이름"),
+      h("div",{class:"row"}, nameIn)),
+    h("div",{class:"panel col"},
+      h("b",null,"방 만들기"),
+      h("p",{class:"small muted", style:"margin:0"},"4자리 코드가 생겨요. 친구에게 코드를 알려 주세요."),
+      h("div",{class:"row"}, h("button",{class:"btn primary", onclick:()=>{ if (!needName()) createRoom(); }}, "새 방 만들기"))),
+    h("div",{class:"panel col"},
+      h("b",null,"코드로 참가"),
+      h("div",{class:"row"}, codeIn, h("button",{class:"btn", onclick:()=>{
+        const c = codeIn.value.trim().toUpperCase();
+        if (!/^[A-Z0-9]{4}$/.test(c)) { toast("코드 4자리를 입력해 주세요"); return; }
+        if (!needName()) enterRoom(c);
+      }}, "참가"))),
+    h("div",{class:"panel col"},
+      h("b",null,"최근 방"),
+      !ON.lobbyLoaded ? h("div",{class:"small muted"},"불러오는 중…") :
+      fresh.length ? h("div",{class:"list"}, fresh.map(r => h("div",{class:"li"},
+        h("div",null, h("span",{class:"code"}, String(r.code)), h("span",{class:"small muted"}, "  " + String(r.hostName||"") + " · " + ago(r.createdAt))),
+        h("button",{class:"btn small", onclick:()=>{ if (!needName()) enterRoom(String(r.code)); }}, "입장")))) :
+      h("div",{class:"small muted"},"아직 열린 방이 없어요. 새 방을 만들어 보세요.")));
+}
+function ago(t){ const s = Math.floor((Date.now()-t)/1000); if (s<60) return "방금"; if (s<3600) return Math.floor(s/60)+"분 전"; return Math.floor(s/3600)+"시간 전"; }
+
+function roomTop(){
+  return h("div",{class:"topbar"},
+    h("button",{class:"btn ghost small", onclick:()=>{ leaveRoom(); go("lobby"); }}, "← 로비"),
+    h("button",{class:"btn ghost small", onclick:()=>{ navigator.clipboard?.writeText(ON.code).then(()=>toast("코드를 복사했어요"), ()=>toast("코드: " + ON.code)); }},
+      "방 ", h("span",{style:"font-family:var(--f-mono);font-weight:700;letter-spacing:.15em"}, ON.code)));
+}
+function roomView(){
+  const top = roomTop();
+  if (ON.err) return h("div",{class:"col"}, top, h("div",{class:"panel warn"}, ON.err));
+  if (ON.roomChecked && !ON.room && ON.loaded && !ON.players.length)
+    return h("div",{class:"col"}, top, h("div",{class:"panel"}, "그런 방이 없어요. 코드를 다시 확인해 주세요."));
+  if (!ON.loaded) return h("div",{class:"col"}, top, h("div",{class:"panel muted"}, ON.slow ? "연결이 느려요. 잠시만 기다려 주세요…" : "방에 들어가는 중…"));
+  const D = deriveOnline();
+  const wait = (title, text, extra) => h("div",{class:"col", style:"gap:16px"}, top,
+    h("div",{class:"cover", style:"min-height:46vh"}, h("div",{class:"eyebrow"}, "방 코드"), h("div",{class:"bigcode"}, ON.code), h("h2",{style:"font-size:26px"}, title), h("p",{class:"muted", style:"margin:0"}, text), extra || null),
+    playersBox(D.P));
+  switch (D.phase){
+    case "joining": return wait("들어가는 중…", "잠시만요.");
+    case "spectate": return wait("자리가 다 찼어요", "이 방은 이미 두 명이 플레이 중이에요. 다른 방을 만들어 주세요.");
+    case "waitOpp": return wait("친구를 기다리는 중", "친구에게 이 코드를 알려 주세요. 친구가 들어오면 바로 배치가 시작돼요.");
+    case "lost": return wait("배치 정보를 찾을 수 없어요", "이번 판의 내 배치가 이 계정에 저장되지 않았어요.",
+      h("button",{class:"btn", onclick:()=>{ ON.me.commit = null; ON.me.moves=[]; ON.me.reveals=[]; saveMe(); render(); }}, "다시 배치하기"));
+    case "place": {
+      if (!S.P || S.P.online !== ON.code + ":" + D.m){ startPlacement(D.m > 1 ? "다음 판 배치" : "내 배치", onlinePlaced); S.P.online = ON.code + ":" + D.m; }
+      return placementView(h("div",{class:"col", style:"gap:10px"}, top,
+        h("div",{class:"small muted", style:"text-align:center"}, String(D.opp.name), (D.opp.m === D.m && D.opp.commit) ? " 님은 배치를 마쳤어요" : " 님도 배치 중이에요")));
+    }
+    case "waitPlace": return wait("상대 배치를 기다리는 중", String(D.opp.name) + " 님이 큐브를 넣고 있어요.",
+      h("div",{class:"rack"}, COP.map((c,i)=> tube({color:c, size:"sm", mode:"show", value:ON.priv.values[i]}))));
+    case "waitRematch": return wait("상대를 기다리는 중", String(D.opp.name) + " 님이 다음 판을 누르면 시작돼요.");
+    case "play": return gameView(D.G, D.mySide, { canPick:true, onPick: onlinePick, top,
+      statusOverride: (D.G.pend[0] && D.G.pend[1]) ? "공개 중…" : null });
+    case "end": {
+      const v = ON.verify[D.m];
+      const tie = D.I.scores[0] === D.I.scores[1];
+      const oppAhead = D.opp.m > D.m;
+      return endView(D.G, D.mySide, {
+        top, record: (ON.me.wins||0) + "승 " + (ON.me.losses||0) + "패",
+        verify: !D.oppCur.final ? h("div",{class:"small muted"},"상대 배치 공개를 기다리는 중…")
+          : v === "ok" ? h("div",{class:"small ok"},"✓ 상대 배치가 처음 잠근 값과 일치해요 (오름차순 · 합계 30 이하 확인)")
+          : v === "bad" ? h("div",{class:"small warn"},"⚠ 상대 배치가 처음 잠근 값이나 낸 통과 맞지 않아요")
+          : h("div",{class:"small muted"},"확인 중…"),
+        note: oppAhead ? h("div",{class:"small muted", style:"text-align:center"}, String(D.opp.name) + " 님은 다음 판을 기다리고 있어요") : null,
+        actions: [
+          h("button",{class:"btn primary", onclick: onlineRematch}, tie ? "재대결 배치하기" : "한 판 더"),
+          h("button",{class:"btn", onclick:()=>{ leaveRoom(); go("lobby"); }}, "로비로")]
+      });
+    }
+  }
+  return h("div");
+}
+function playersBox(P){
+  if (!P || !P.length) return null;
+  return h("div",{class:"panel col"}, h("b",null,"참가자"),
+    h("div",{class:"list"}, P.slice(0,2).map(p => h("div",{class:"li"},
+      h("span",null, String(p.name), p.uid === ON.uid ? h("span",{class:"small muted"}," (나)") : null),
+      h("span",{class:"small muted"}, (p.wins||0) + "승 " + (p.losses||0) + "패")))));
+}
+
+/* ================= render ================= */
+function render(){
+  const focusId = document.activeElement && document.activeElement.id;
+  const caret = focusId && document.activeElement.selectionStart;
+  let view;
+  if (S.screen === "home") view = homeView();
+  else if (S.screen === "local") view = localView();
+  else if (S.screen === "lobby") view = lobbyView();
+  else if (S.screen === "room") view = roomView();
+  $app.replaceChildren(view, S.toast ? h("div",{class:"toast", role:"status"}, S.toast) : "");
+  if (focusId){ const el = document.getElementById(focusId); if (el){ el.focus(); try { if (caret != null) el.setSelectionRange(caret, caret); } catch {} } }
+}
+render();
+initCaps();
+</script>
